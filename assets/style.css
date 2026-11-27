@@ -2625,3 +2625,20 @@ a.channel:hover,
     transform: translateX(calc(-1 * var(--marquee-shift)));
   }
 }
+
+/* serviços: two stats, aligned with the two text columns below */
+.stats-2 {
+  grid-template-columns: repeat(2, 1fr);
+  gap: 32px;
+}
+@media (max-width: 640px) {
+  .stats-2 {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+}
+/* shorter text under the two stats: slightly larger so it balances the boxes */
+.stats-2 + .band-text p {
+  font-size: 1.1rem;
+  line-height: 1.65;
+}
