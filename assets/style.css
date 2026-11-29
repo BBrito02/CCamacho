@@ -2642,3 +2642,15 @@ a.channel:hover,
   font-size: 1.1rem;
   line-height: 1.65;
 }
+
+/* ============ privacy policy ============ */
+.legal { max-width: 780px; }
+.legal .legal-date { color: #5d6f82; font-size: .92rem; }
+.section .legal h2 { font-size: clamp(1.3rem, 2.4vw, 1.6rem); margin: 40px 0 14px; }
+.legal ul { margin: 0 0 16px; padding-left: 1.2em; max-width: 70ch; }
+.legal li { margin-bottom: 8px; }
+.legal li::marker { color: var(--gold); }
+.legal a { color: var(--navy); text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 3px; }
+.copyright a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.copyright a:hover { color: var(--gold-soft); }
+.consent a { color: var(--navy); text-decoration: underline; }
