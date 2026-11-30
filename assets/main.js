@@ -62,12 +62,15 @@ var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3pci49LAn-jbb64HA
   }
 
   // ============ Formulários (envio para o Google Sheets) ============
+  // páginas em inglês (/en/) mostram as mensagens em inglês
+  var EN=document.documentElement.lang==='en';
+  function T(pt,en){return EN?en:pt;}
   var MSG={
-    required:'Este campo é obrigatório.',
-    email:'Indique um email válido (ex.: nome@exemplo.pt).',
-    consent:'Para continuar precisamos da sua autorização.',
-    date:'Indique uma data válida.',
-    pattern:'O formato não é válido.'
+    required:T('Este campo é obrigatório.','This field is required.'),
+    email:T('Indique um email válido (ex.: nome@exemplo.pt).','Please enter a valid email (e.g. name@example.com).'),
+    consent:T('Para continuar precisamos da sua autorização.','We need your consent to continue.'),
+    date:T('Indique uma data válida.','Please enter a valid date.'),
+    pattern:T('O formato não é válido.','The format is not valid.')
   };
   function todayISO(){
     var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());
@@ -95,15 +98,15 @@ var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3pci49LAn-jbb64HA
   function customCheck(el,form){
     var v=el.value.trim(),msg='';
     if(v){
-      if(el.dataset.check==='nif'&&!validNIF(v))msg='Este NIF não é válido. Verifique os 9 dígitos.';
+      if(el.dataset.check==='nif'&&!validNIF(v))msg=T('Este NIF não é válido. Verifique os 9 dígitos.','This NIF is not valid. Please check the 9 digits.');
       if(el.dataset.check==='year'){
         var max=new Date().getFullYear()+1;
-        if(!/^\d{4}$/.test(v)||+v<1950||+v>max)msg='Indique um ano entre 1950 e '+max+'.';
+        if(!/^\d{4}$/.test(v)||+v<1950||+v>max)msg=T('Indique um ano entre 1950 e ','Please enter a year between 1950 and ')+max+'.';
       }
-      if(el.type==='date'&&v>todayISO())msg='A data não pode ser no futuro.';
+      if(el.type==='date'&&v>todayISO())msg=T('A data não pode ser no futuro.','The date cannot be in the future.');
       if(!msg&&el.dataset.after){
         var ref=form.querySelector('#'+el.dataset.after);
-        if(ref&&ref.value&&v<=ref.value)msg=el.dataset.afterMsg||'A data não é válida.';
+        if(ref&&ref.value&&v<=ref.value)msg=el.dataset.afterMsg||T('A data não é válida.','The date is not valid.');
       }
     }
     el.setCustomValidity(msg);
@@ -171,7 +174,7 @@ var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3pci49LAn-jbb64HA
       var fields=reqOne.split(',').map(function(n){return form.querySelector('[name="'+n+'"]');}).filter(Boolean);
       if(!fields.length||!box.contains(fields[0]))return true;
       if(fields.some(function(el){return el.value.trim()!=='';}))return true;
-      fields.forEach(function(el){showError(el,'Indique o telefone/telemóvel ou o email.');});
+      fields.forEach(function(el){showError(el,T('Indique o telefone/telemóvel ou o email.','Please enter a phone number or an email.'));});
       return false;
     }
     // valida um bloco (um passo, ou o formulário inteiro); devolve o 1.º campo inválido
@@ -234,10 +237,10 @@ var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3pci49LAn-jbb64HA
       if(stepper)stepper.hidden=false;
       var prevBtn=document.createElement('button');
       prevBtn.type='button';prevBtn.className='btn btn-ghost';
-      prevBtn.innerHTML='<span class="arr arr-back">&larr;</span> Anterior';
+      prevBtn.innerHTML='<span class="arr arr-back">&larr;</span> '+T('Anterior','Back');
       nextBtn=document.createElement('button');
       nextBtn.type='button';nextBtn.className='btn btn-blue';
-      nextBtn.innerHTML='Seguinte <span class="arr">&rarr;</span>';
+      nextBtn.innerHTML=T('Seguinte','Next')+' <span class="arr">&rarr;</span>';
       var counter=document.createElement('span');
       counter.className='step-count';
       actions.insertBefore(counter,actions.firstChild);
@@ -256,7 +259,7 @@ var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3pci49LAn-jbb64HA
         var last=i===steps.length-1;
         prevBtn.hidden=i===0;nextBtn.hidden=last;
         if(submitBtn)submitBtn.hidden=!last;
-        counter.textContent='Passo '+(i+1)+' de '+steps.length;
+        counter.textContent=T('Passo ','Step ')+(i+1)+T(' de ',' of ')+steps.length;
         hideStatus();
         if(focus){
           var top=form.getBoundingClientRect().top;
@@ -271,7 +274,7 @@ var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3pci49LAn-jbb64HA
           var bad=validateBox(steps[cur]);
           if(bad){
             go(cur,false);
-            show('Por favor corrija os campos assinalados para continuar.','error');
+            show(T('Por favor corrija os campos assinalados para continuar.','Please correct the highlighted fields to continue.'),'error');
             bad.focus();
             return;
           }
@@ -294,9 +297,9 @@ var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3pci49LAn-jbb64HA
       var done=document.createElement('div');
       done.className='form-done';
       done.innerHTML='<span class="done-ic" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>'+
-        '<h3 tabindex="-1"></h3><p></p><button type="button" class="btn btn-ghost">Enviar outro pedido</button>';
-      done.querySelector('h3').textContent=form.dataset.successTitle||'Enviado com sucesso!';
-      done.querySelector('p').textContent=form.dataset.successText||'Entraremos em contacto consigo o mais brevemente possível.';
+        '<h3 tabindex="-1"></h3><p></p><button type="button" class="btn btn-ghost">'+T('Enviar outro pedido','Send another request')+'</button>';
+      done.querySelector('h3').textContent=form.dataset.successTitle||T('Enviado com sucesso!','Sent successfully!');
+      done.querySelector('p').textContent=form.dataset.successText||T('Entraremos em contacto consigo o mais brevemente possível.','We will get back to you as soon as possible.');
       done.querySelector('button').addEventListener('click',function(){
         form.reset();
         fieldsIn(form).forEach(clearError);
@@ -321,12 +324,12 @@ var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3pci49LAn-jbb64HA
           var k=Array.prototype.findIndex.call(steps,function(s){return s.contains(bad);});
           if(k>-1&&k!==cur)go(k,false);
         }
-        show('Por favor corrija os campos assinalados a vermelho.','error');
+        show(T('Por favor corrija os campos assinalados a vermelho.','Please correct the fields highlighted in red.'),'error');
         bad.focus();
         return;
       }
       if(!/^https:\/\/script\.google\.com\//.test(FORM_ENDPOINT)){
-        show('O envio ainda não está configurado. Por favor contacte-nos por telefone ((+351) 212 744 377) ou email (geral@carolinacamacho.pt).','error');
+        show(T('O envio ainda não está configurado. Por favor contacte-nos por telefone ((+351) 212 744 377) ou email (geral@carolinacamacho.pt).','Sending is not set up yet. Please contact us by phone ((+351) 212 744 377) or email (geral@carolinacamacho.pt).'),'error');
         return;
       }
       var data=new FormData(form);
@@ -336,7 +339,7 @@ var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3pci49LAn-jbb64HA
       if(cobs.length)data.set('coberturas',cobs.join('; '));
       // contacto = próprio condutor
       if(same&&same.checked)data.set('contacto_nome',(data.get('nome')||'')+' (o próprio condutor)');
-      if(submitBtn){submitBtn.disabled=true;submitBtn.innerHTML='A enviar…';}
+      if(submitBtn){submitBtn.disabled=true;submitBtn.innerHTML=T('A enviar…','Sending…');}
       fetch(FORM_ENDPOINT,{
         method:'POST',
         body:new URLSearchParams(data)
@@ -344,9 +347,9 @@ var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3pci49LAn-jbb64HA
         return r.json().catch(function(){return {success:false};});
       }).then(function(res){
         if(res.success){hideStatus();showDone();}
-        else show((res.message||'Não foi possível enviar.')+(res.message?'':' Por favor tente novamente, ou contacte-nos por telefone ((+351) 212 744 377) ou email (geral@carolinacamacho.pt).'),'error');
+        else show((res.message||T('Não foi possível enviar.','Could not send.'))+(res.message?'':T(' Por favor tente novamente, ou contacte-nos por telefone ((+351) 212 744 377) ou email (geral@carolinacamacho.pt).',' Please try again, or contact us by phone ((+351) 212 744 377) or email (geral@carolinacamacho.pt).')),'error');
       }).catch(function(){
-        show('Não foi possível enviar. Verifique a sua ligação à internet e tente novamente.','error');
+        show(T('Não foi possível enviar. Verifique a sua ligação à internet e tente novamente.','Could not send. Please check your internet connection and try again.'),'error');
       }).finally(function(){
         if(submitBtn){submitBtn.disabled=false;submitBtn.innerHTML=btnText;}
       });

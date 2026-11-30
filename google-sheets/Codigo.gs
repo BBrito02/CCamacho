@@ -70,7 +70,19 @@ var FORMULARIOS = {
       'Entramos em contacto consigo com a nossa melhor proposta, o mais brevemente possível.'
     ],
     // [título, campos do site] mostrados no resumo do pedido
-    resumoCliente: [['Viatura', ['marca', 'modelo']], ['Matrícula', ['matricula']]]
+    resumoCliente: [['Viatura', ['marca', 'modelo']], ['Matrícula', ['matricula']]],
+    // versão inglesa (pedidos feitos em /en/ no site)
+    en: {
+      assuntoCliente: 'We have received your quote request — Carolina Camacho',
+      tituloCliente: 'We have received your quote request',
+      respostaCliente: 'Thank you for your car insurance quote request. We confirm that we have received it and that our team is already working on it.',
+      passosCliente: [
+        'We review the driver and vehicle details.',
+        'We compare the terms offered by the insurers we work with.',
+        'We get back to you with our best offer as soon as possible.'
+      ],
+      resumoCliente: [['Vehicle', ['marca', 'modelo']], ['Registration', ['matricula']]]
+    }
   },
   contacto: {
     folha: 'Contactos',
@@ -90,9 +102,22 @@ var FORMULARIOS = {
       'Analisamos a sua mensagem.',
       'Entramos em contacto consigo o mais brevemente possível.'
     ],
-    resumoCliente: [['Assunto', ['assunto']]]
+    resumoCliente: [['Assunto', ['assunto']]],
+    en: {
+      assuntoCliente: 'Thank you for getting in touch — Carolina Camacho',
+      tituloCliente: 'We have received your message',
+      respostaCliente: 'Thank you for getting in touch. We confirm that we have received your message and that our team is already looking into it.',
+      passosCliente: [
+        'We read your message.',
+        'We get back to you as soon as possible.'
+      ],
+      resumoCliente: [['Subject', ['assunto']]]
+    }
   }
 };
+
+// Devolve o texto na língua do pedido: L(en, 'português', 'english')
+function L(en, pt, ing) { return en ? ing : pt; }
 
 var CAMPOS_LONGOS = ['observacoes', 'mensagem', 'coberturas'];
 var COL_DATA = 'Recebido em', COL_ESTADO = 'Estado', COL_NOTAS = 'Notas', COL_RGPD = 'Consentimento RGPD';
@@ -105,8 +130,9 @@ function doPost(e) {
     // armadilha para robôs: finge sucesso e não guarda nada
     if (p.botcheck) return resposta(true, 'Enviado.');
 
+    var en = p.idioma === 'en'; // pedido feito na versão inglesa do site
     var def = FORMULARIOS[p.formulario];
-    if (!def) return resposta(false, 'Formulário desconhecido.');
+    if (!def) return resposta(false, L(en, 'Formulário desconhecido.', 'Unknown form.'));
 
     var dados = {};
     def.campos.forEach(function (c) {
@@ -115,39 +141,39 @@ function doPost(e) {
 
     // validação (repete a do site, para não depender do browser)
     for (var i = 0; i < def.obrigatorios.length; i++) {
-      if (!dados[def.obrigatorios[i]]) return resposta(false, 'Faltam campos obrigatórios. Por favor verifique o formulário.');
+      if (!dados[def.obrigatorios[i]]) return resposta(false, L(en, 'Faltam campos obrigatórios. Por favor verifique o formulário.', 'Some required fields are missing. Please check the form.'));
     }
     if (def.umDe.length && !def.umDe.some(function (k) { return dados[k]; })) {
-      return resposta(false, 'Indique o telefone/telemóvel ou o email.');
+      return resposta(false, L(en, 'Indique o telefone/telemóvel ou o email.', 'Please enter a phone number or an email.'));
     }
     if (!p.consentimento_rgpd) {
-      return resposta(false, 'Para enviarmos o pedido precisamos da sua autorização para tratar os dados.');
+      return resposta(false, L(en, 'Para enviarmos o pedido precisamos da sua autorização para tratar os dados.', 'We need your consent to process your data before we can send the request.'));
     }
     if (dados.email && !emailValido(dados.email)) {
-      return resposta(false, 'O email indicado não é válido.');
+      return resposta(false, L(en, 'O email indicado não é válido.', 'The email address is not valid.'));
     }
 
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
       if (excedeuLimite()) {
-        return resposta(false, 'Estamos a receber muitos pedidos neste momento. Por favor tente mais tarde ou contacte-nos por telefone.');
+        return resposta(false, L(en, 'Estamos a receber muitos pedidos neste momento. Por favor tente mais tarde ou contacte-nos por telefone.', 'We are receiving a lot of requests right now. Please try again later or call us.'));
       }
-      guardar(def, dados);
+      guardar(def, dados, en);
     } finally {
       lock.releaseLock();
     }
 
     // o pedido já está guardado: uma falha no email não deve dar erro ao cliente
-    try { enviarAviso(def, dados); } catch (err) { console.error('Falha no email de aviso: ' + err); }
+    try { enviarAviso(def, dados, en); } catch (err) { console.error('Falha no email de aviso: ' + err); }
     if (RESPOSTA_AUTOMATICA && dados.email) {
-      try { enviarRespostaCliente(def, dados); } catch (err) { console.error('Falha na resposta automática: ' + err); }
+      try { enviarRespostaCliente(def, dados, en); } catch (err) { console.error('Falha na resposta automática: ' + err); }
     }
 
-    return resposta(true, 'Enviado com sucesso.');
+    return resposta(true, L(en, 'Enviado com sucesso.', 'Sent successfully.'));
   } catch (err) {
     console.error(err);
-    return resposta(false, 'Não foi possível enviar neste momento. Por favor tente novamente, ou contacte-nos por telefone.');
+    return resposta(false, L(e && e.parameter && e.parameter.idioma === 'en', 'Não foi possível enviar neste momento. Por favor tente novamente, ou contacte-nos por telefone.', 'We could not send your request right now. Please try again, or call us.'));
   }
 }
 
@@ -157,7 +183,7 @@ function doGet() {
 }
 
 // ---------- folha de cálculo ----------
-function guardar(def, dados) {
+function guardar(def, dados, en) {
   var folha = obterFolha(def);
   var cabecalho = folha.getRange(1, 1, 1, folha.getLastColumn()).getValues()[0];
   var porTitulo = {};
@@ -165,6 +191,7 @@ function guardar(def, dados) {
   porTitulo[COL_DATA] = new Date();
   porTitulo[COL_ESTADO] = ESTADOS[0];
   porTitulo[COL_RGPD] = 'Sim';
+  if (en) porTitulo[COL_NOTAS] = 'Pedido feito no site em inglês';
 
   // colunas acrescentadas por si (ou reordenadas) continuam a funcionar
   var linha = cabecalho.map(function (t) {
@@ -253,7 +280,7 @@ function regraEstado() {
 }
 
 // ---------- emails ----------
-function enviarAviso(def, dados) {
+function enviarAviso(def, dados, en) {
   var seccoes = [], porSeccao = {};
   def.campos.forEach(function (c) {
     if (!dados[c[0]]) return;
@@ -262,12 +289,14 @@ function enviarAviso(def, dados) {
   });
 
   var url = SpreadsheetApp.getActiveSpreadsheet().getUrl();
-  var contacto = [dados.telefone, dados.email].filter(String).join(' · ');
+  var contacto = [dados.telefone, dados.email].filter(Boolean).join(' · ');
   var html = '<div style="font-family:Arial,Helvetica,sans-serif;color:#13253a;max-width:640px">' +
     '<h2 style="color:#0c2d4d;margin:0 0 4px">' + esc(def.assunto) + '</h2>' +
     '<p style="margin:0 0 6px;font-size:16px"><b>' + esc(dados.nome) + '</b>' + (contacto ? ' — ' + esc(contacto) : '') + '</p>' +
+    (en ? '<p style="margin:0 0 8px;color:#9e2b25;font-weight:bold">Atenção: o cliente fez o pedido no site em inglês. Responda de preferência em inglês.</p>' : '') +
     '<p style="margin:0 0 18px"><a href="' + url + '" style="color:#1b5e96">Abrir a lista de pedidos</a></p>';
-  var texto = def.assunto + '\n' + dados.nome + (contacto ? ' — ' + contacto : '') + '\n';
+  var texto = def.assunto + '\n' + dados.nome + (contacto ? ' — ' + contacto : '') + '\n' +
+    (en ? 'ATENÇÃO: o cliente fez o pedido no site em inglês.\n' : '');
   seccoes.forEach(function (s) {
     html += '<h3 style="color:#0c2d4d;margin:20px 0 6px;font-size:15px">' + esc(s) + '</h3><table style="border-collapse:collapse;width:100%;font-size:14px">';
     texto += '\n== ' + s + ' ==\n';
@@ -281,7 +310,7 @@ function enviarAviso(def, dados) {
   html += '<p style="color:#5a6b7c;font-size:12px;margin-top:22px">O cliente deu consentimento RGPD para o tratamento destes dados.</p></div>';
   texto += '\nLista de pedidos: ' + url + '\n';
 
-  var opcoes = { to: EMAIL_AVISO, subject: def.assunto + ' — ' + dados.nome, htmlBody: html, body: texto, name: 'Website Carolina Camacho' };
+  var opcoes = { to: EMAIL_AVISO, subject: (en ? '[EN] ' : '') + def.assunto + ' — ' + dados.nome, htmlBody: html, body: texto, name: 'Website Carolina Camacho' };
   if (dados.email) opcoes.replyTo = dados.email; // "Responder" vai direto ao cliente
   MailApp.sendEmail(opcoes);
 }
@@ -297,12 +326,12 @@ var EMPRESA = {
   site: 'www.carolinacamacho.pt'
 };
 
-function enviarRespostaCliente(def, dados) {
-  var html = emailCliente(def, dados);
+function enviarRespostaCliente(def, dados, en) {
+  var html = emailCliente(def, dados, en);
   var logo = Utilities.newBlob(Utilities.base64Decode(LOGO_BASE64), 'image/png', 'logo-carolina-camacho.png');
   MailApp.sendEmail({
     to: dados.email,
-    subject: def.assuntoCliente,
+    subject: (en ? def.en : def).assuntoCliente,
     htmlBody: html.html,
     body: html.texto,
     inlineImages: { logo: logo },
@@ -312,15 +341,19 @@ function enviarRespostaCliente(def, dados) {
 }
 
 // Constrói o email ao cliente (HTML + versão em texto simples)
-function emailCliente(def, dados) {
+function emailCliente(def, dados, en) {
+  // textos na língua do pedido (os do formulário vêm de def ou def.en)
+  var tx = en ? def.en : def;
+  var slogan = L(en, EMPRESA.slogan, 'Insurance Brokerage · Looking after you for over 40 years');
+  var morada = L(en, EMPRESA.morada, EMPRESA.morada + ', Portugal');
   var NAVY = '#0c2d4d', GOLD = '#c9a03c', INK = '#13253a', MUTED = '#5a6b7c', LINE = '#e3edf5', SKY = '#f3f8fc';
-  var quando = Utilities.formatDate(new Date(), 'Europe/Lisbon', "dd/MM/yyyy 'às' HH:mm");
+  var quando = Utilities.formatDate(new Date(), 'Europe/Lisbon', en ? "dd/MM/yyyy 'at' HH:mm" : "dd/MM/yyyy 'às' HH:mm");
 
-  var resumo = def.resumoCliente.map(function (r) {
+  var resumo = tx.resumoCliente.map(function (r) {
     var v = r[1].map(function (k) { return dados[k]; }).filter(String).join(' ');
     return [r[0], v];
   }).filter(function (r) { return r[1]; });
-  resumo.push(['Data do pedido', quando]);
+  resumo.push([L(en, 'Data do pedido', 'Request date'), quando]);
 
   var linhasResumo = resumo.map(function (r, i) {
     var borda = i < resumo.length - 1 ? 'border-bottom:1px solid ' + LINE + ';' : '';
@@ -328,7 +361,7 @@ function emailCliente(def, dados) {
       '<td style="padding:10px 0;' + borda + 'color:' + INK + ';font-size:14px;font-weight:bold">' + esc(r[1]) + '</td></tr>';
   }).join('');
 
-  var passos = def.passosCliente.map(function (p, i) {
+  var passos = tx.passosCliente.map(function (p, i) {
     return '<tr><td style="vertical-align:top;padding:0 14px 14px 0;width:28px">' +
       '<div style="width:28px;height:28px;line-height:28px;border-radius:14px;background:' + NAVY + ';color:#ffffff;text-align:center;font-weight:bold;font-size:13px">' + (i + 1) + '</div></td>' +
       '<td style="vertical-align:top;padding:4px 0 14px;color:' + INK + ';font-size:15px;line-height:1.5">' + esc(p) + '</td></tr>';
@@ -344,57 +377,58 @@ function emailCliente(def, dados) {
 
     // título e introdução
     '<tr><td style="padding:36px 40px 8px">' +
-    '<p style="margin:0 0 6px;color:' + GOLD + ';font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase">Confirmação de receção</p>' +
-    '<h1 style="margin:0 0 22px;color:' + NAVY + ';font-size:24px;line-height:1.3;font-weight:bold">' + esc(def.tituloCliente) + '</h1>' +
-    '<p style="margin:0 0 14px;color:' + INK + ';font-size:15px;line-height:1.6">Caro(a) ' + esc(dados.nome) + ',</p>' +
-    '<p style="margin:0;color:' + INK + ';font-size:15px;line-height:1.6">' + esc(def.respostaCliente) + '</p>' +
+    '<p style="margin:0 0 6px;color:' + GOLD + ';font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase">' + L(en, 'Confirmação de receção', 'Confirmation of receipt') + '</p>' +
+    '<h1 style="margin:0 0 22px;color:' + NAVY + ';font-size:24px;line-height:1.3;font-weight:bold">' + esc(tx.tituloCliente) + '</h1>' +
+    '<p style="margin:0 0 14px;color:' + INK + ';font-size:15px;line-height:1.6">' + L(en, 'Caro(a) ', 'Dear ') + esc(dados.nome) + ',</p>' +
+    '<p style="margin:0;color:' + INK + ';font-size:15px;line-height:1.6">' + esc(tx.respostaCliente) + '</p>' +
     '</td></tr>' +
 
     // resumo do pedido
     '<tr><td style="padding:24px 40px 8px">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' + SKY + ';border:1px solid ' + LINE + ';border-radius:10px">' +
-    '<tr><td style="padding:16px 22px 6px;color:' + NAVY + ';font-size:13px;font-weight:bold;letter-spacing:1px;text-transform:uppercase">Resumo do pedido</td></tr>' +
+    '<tr><td style="padding:16px 22px 6px;color:' + NAVY + ';font-size:13px;font-weight:bold;letter-spacing:1px;text-transform:uppercase">' + L(en, 'Resumo do pedido', 'Request summary') + '</td></tr>' +
     '<tr><td style="padding:0 22px 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + linhasResumo + '</table></td></tr>' +
     '</table></td></tr>' +
 
     // próximos passos
     '<tr><td style="padding:26px 40px 6px">' +
-    '<p style="margin:0 0 16px;color:' + NAVY + ';font-size:13px;font-weight:bold;letter-spacing:1px;text-transform:uppercase">Próximos passos</p>' +
+    '<p style="margin:0 0 16px;color:' + NAVY + ';font-size:13px;font-weight:bold;letter-spacing:1px;text-transform:uppercase">' + L(en, 'Próximos passos', 'Next steps') + '</p>' +
     '<table role="presentation" cellpadding="0" cellspacing="0">' + passos + '</table>' +
     '</td></tr>' +
 
     // contactos
     '<tr><td style="padding:10px 40px 30px">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ' + LINE + '"><tr><td style="padding-top:22px">' +
-    '<p style="margin:0 0 10px;color:' + INK + ';font-size:15px;line-height:1.6"><b>Precisa de falar connosco?</b> Estamos ao seu dispor:</p>' +
+    '<p style="margin:0 0 10px;color:' + INK + ';font-size:15px;line-height:1.6">' + L(en, '<b>Precisa de falar connosco?</b> Estamos ao seu dispor:', '<b>Need to talk to us?</b> We are here to help:') + '</p>' +
     '<p style="margin:0;color:' + INK + ';font-size:14px;line-height:1.9">' +
-    '<span style="color:' + MUTED + '">Telefone:</span> <a href="tel:' + EMPRESA.telefoneLink + '" style="color:' + NAVY + ';text-decoration:none;font-weight:bold">' + EMPRESA.telefone + '</a><br>' +
+    '<span style="color:' + MUTED + '">' + L(en, 'Telefone:', 'Phone:') + '</span> <a href="tel:' + EMPRESA.telefoneLink + '" style="color:' + NAVY + ';text-decoration:none;font-weight:bold">' + EMPRESA.telefone + '</a><br>' +
     '<span style="color:' + MUTED + '">Email:</span> <a href="mailto:' + EMPRESA.email + '" style="color:' + NAVY + ';text-decoration:none;font-weight:bold">' + EMPRESA.email + '</a><br>' +
-    '<span style="color:' + MUTED + '">Morada:</span> ' + EMPRESA.morada +
+    '<span style="color:' + MUTED + '">' + L(en, 'Morada:', 'Address:') + '</span> ' + morada +
     '</p></td></tr></table>' +
     '</td></tr>' +
 
     // assinatura com logótipo
     '<tr><td style="padding:0 40px 34px">' +
-    '<p style="margin:0 0 18px;color:' + INK + ';font-size:15px;line-height:1.6">Com os melhores cumprimentos,<br><b>A equipa Carolina Camacho</b></p>' +
-    '<img src="cid:logo" width="220" alt="Carolina Camacho — gestão e mediação de seguros" style="display:block;width:220px;max-width:100%;height:auto;border:0">' +
-    '<p style="margin:10px 0 0;color:' + MUTED + ';font-size:12px">' + esc(EMPRESA.slogan) + '</p>' +
+    '<p style="margin:0 0 18px;color:' + INK + ';font-size:15px;line-height:1.6">' + L(en, 'Com os melhores cumprimentos,<br><b>A equipa Carolina Camacho</b>', 'Kind regards,<br><b>The Carolina Camacho team</b>') + '</p>' +
+    '<img src="cid:logo" width="220" alt="Carolina Camacho — ' + L(en, 'gestão e mediação de seguros', 'insurance management and brokerage') + '" style="display:block;width:220px;max-width:100%;height:auto;border:0">' +
+    '<p style="margin:10px 0 0;color:' + MUTED + ';font-size:12px">' + esc(slogan) + '</p>' +
     '</td></tr>' +
 
     // rodapé
     '<tr><td style="background:' + SKY + ';padding:16px 40px;color:' + MUTED + ';font-size:11px;line-height:1.6;border-top:1px solid ' + LINE + '">' +
-    'Recebeu este email porque submeteu um pedido em <a href="https://' + EMPRESA.site + '" style="color:' + MUTED + '">' + EMPRESA.site + '</a>. ' +
-    'Os seus dados são tratados exclusivamente para responder ao seu pedido, de acordo com o RGPD.' +
+    L(en, 'Recebeu este email porque submeteu um pedido em ', 'You are receiving this email because you submitted a request on ') +
+    '<a href="https://' + EMPRESA.site + '" style="color:' + MUTED + '">' + EMPRESA.site + '</a>. ' +
+    L(en, 'Os seus dados são tratados exclusivamente para responder ao seu pedido, de acordo com o RGPD.', 'Your data is used solely to respond to your request, in accordance with the GDPR.') +
     '</td></tr>' +
 
     '</table></td></tr></table></div>';
 
-  var texto = def.tituloCliente.toUpperCase() + '\n\n' +
-    'Caro(a) ' + dados.nome + ',\n\n' + def.respostaCliente + '\n\n' +
-    'RESUMO DO PEDIDO\n' + resumo.map(function (r) { return '- ' + r[0] + ': ' + r[1]; }).join('\n') + '\n\n' +
-    'PRÓXIMOS PASSOS\n' + def.passosCliente.map(function (p, i) { return (i + 1) + '. ' + p; }).join('\n') + '\n\n' +
-    'Precisa de falar connosco?\nTelefone: ' + EMPRESA.telefone + '\nEmail: ' + EMPRESA.email + '\nMorada: ' + EMPRESA.morada + '\n\n' +
-    'Com os melhores cumprimentos,\nA equipa Carolina Camacho\n' + EMPRESA.nome + ' — ' + EMPRESA.slogan + '\n' + EMPRESA.site;
+  var texto = tx.tituloCliente.toUpperCase() + '\n\n' +
+    L(en, 'Caro(a) ', 'Dear ') + dados.nome + ',\n\n' + tx.respostaCliente + '\n\n' +
+    L(en, 'RESUMO DO PEDIDO', 'REQUEST SUMMARY') + '\n' + resumo.map(function (r) { return '- ' + r[0] + ': ' + r[1]; }).join('\n') + '\n\n' +
+    L(en, 'PRÓXIMOS PASSOS', 'NEXT STEPS') + '\n' + tx.passosCliente.map(function (p, i) { return (i + 1) + '. ' + p; }).join('\n') + '\n\n' +
+    L(en, 'Precisa de falar connosco?\nTelefone: ', 'Need to talk to us?\nPhone: ') + EMPRESA.telefone + '\nEmail: ' + EMPRESA.email + L(en, '\nMorada: ', '\nAddress: ') + morada + '\n\n' +
+    L(en, 'Com os melhores cumprimentos,\nA equipa Carolina Camacho\n', 'Kind regards,\nThe Carolina Camacho team\n') + EMPRESA.nome + ' — ' + slogan + '\n' + EMPRESA.site;
 
   return { html: html, texto: texto };
 }
@@ -402,7 +436,13 @@ function emailCliente(def, dados) {
 // Envia para EMAIL_AVISO um exemplo do email que o cliente recebe (executar no editor)
 function testarEmailCliente() {
   var exemplo = { nome: 'João Silva', email: EMAIL_AVISO, marca: 'Renault', modelo: 'Clio', matricula: 'AA-00-BB' };
-  enviarRespostaCliente(FORMULARIOS.simulacao, exemplo);
+  enviarRespostaCliente(FORMULARIOS.simulacao, exemplo, false);
+}
+
+// O mesmo, na versão inglesa (executar no editor)
+function testarEmailClienteIngles() {
+  var exemplo = { nome: 'John Smith', email: EMAIL_AVISO, marca: 'Renault', modelo: 'Clio', matricula: 'AA-00-BB' };
+  enviarRespostaCliente(FORMULARIOS.simulacao, exemplo, true);
 }
 
 // ---------- utilitários ----------
